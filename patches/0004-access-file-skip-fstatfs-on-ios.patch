@@ -1,0 +1,33 @@
+From: Cast contributors <cast@local.invalid>
+Subject: [PATCH] access/file: skip fstatfs on iOS
+
+--- a/modules/access/file.c
++++ b/modules/access/file.c
+@@ -52,6 +52,9 @@
+ #   include <unistd.h>
+ #endif
+ #include <dirent.h>
++#ifdef __APPLE__
++#   include <TargetConditionals.h>
++#endif
+ 
+ #include <vlc_common.h>
+ #include "fs.h"
+@@ -74,7 +77,16 @@ struct access_sys_t
+ #if !defined (_WIN32) && !defined (__OS2__)
+ static bool IsRemote (int fd)
+ {
+-#if defined(__APPLE__)
++#if defined(__APPLE__) && TARGET_OS_IPHONE
++    /* Cast modification, 2026-11-27: an iOS app opens only files in its own
++     * container, which is always local storage. Skip fstatfs(), an Apple
++     * required-reason API whose declared reasons do not cover choosing
++     * local or network caching.
++     */
++    (void)fd;
++    return false;
++
++#elif defined(__APPLE__)
+     /* This has to preceed the general fstatvfs implmentation below,
+      * as even though Darwin has fstatvfs, it does not expose the
+      * MNT_LOCAL in the statvfs.f_flag field.

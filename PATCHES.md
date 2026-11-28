@@ -54,6 +54,8 @@ Both `ios-arm64` and `ios-arm64-simulator` slices are rebuilt. Do not add `-l`, 
 
 `patches/0002-contrib-libebur128-use-shared-cmake-build-directory.patch` updates only the libebur128 contrib recipe. The shared `CMAKE` macro already provides `-S libebur128 -B libebur128/_build`. The old recipe first changed into `libebur128`, incorrectly producing a doubled source path and stopping the framework rebuild. The correction uses the same configure/build/install helpers as adjacent contrib recipes; it preserves the dependency, static build configuration, and functionality.
 
+VLCKit's own `libvlc/patches/0045-contrib-libebur128-update-cmake-configuration.patch` (added upstream in August 2025, so present at the revision in `UPSTREAM.lock`) makes the same correction. In a tree with 0045 applied, this patch matches neither its forward nor its reverse form, so the hook skips it when the recipe no longer changes into the source directory. It still applies to older cached trees that predate 0045. A clean checkout on November 27, 2026 first exposed this.
+
 ## 9. Refresh generated CMake and Meson configuration after switching Xcode
 
 The contrib `toolchain.cmake` target has no prerequisites. Regenerating `Makefile` and `config.mak` with the selected Xcode therefore leaves absolute compiler and SDK paths from the prior installation in that file. This blocked the Xcode 27 beta rebuild with a nonexistent Xcode 26.4 compiler path.
@@ -77,6 +79,18 @@ The wrapper replaces upstream's iOS 9 minimum with iOS 15. Current Xcode rejects
 ## 13. Verify the installed binary matches the patches
 
 `scripts/build-provenance.py` records SHA-256 hashes of the upstream lock, build recipe, source patches, and both installed framework binaries after a successful build. `ensure-mobilevlckit.sh` checks that record before reusing a framework. Missing records, changed patches, or replaced binaries require a rebuild. Checking only for the livehttp symbol previously allowed an old framework to pass even when new codec and timestamp patches existed only in the source checkout.
+
+## 14. Skip `fstatfs` in the file access module on iOS
+
+`patches/0004-access-file-skip-fstatfs-on-ios.patch` makes `IsRemote()` in `modules/access/file.c` return false on iOS without calling `fstatfs()`. Upstream reads `MNT_LOCAL` there to choose between file and network caching. An iOS app can open only files in its own container, which is always local, so the result is unchanged. Apple lists `fstatfs` as a required-reason (disk space) API, and none of its listed reasons cover selecting a cache size. Before this patch it was the binary's only `fstatfs` import. The build script now fails if either slice still imports `_fstatfs`. macOS and other platforms keep the upstream check.
+
+## 15. Archive the arm64 simulator framework
+
+Upstream's xcframework step archives the iOS simulator framework only when `FARCH` is `all` or an Intel simulator architecture. The recipe passes `-a aarch64`, so a clean build compiled the arm64 simulator libraries and then produced an xcframework containing only `ios-arm64`; the provenance step then failed on the missing simulator binary. The wrapper adds `BUILD_SIMULATOR=yes` to that condition. Upstream always sets `BUILD_SIMULATOR=yes`, so the simulator libraries the archive needs are always compiled.
+
+## 16. Use a developer directory without spaces
+
+Several contrib and build-tool makefiles expand `$(MAKE)` and the `xcrun`-resolved compiler paths without quoting. With Xcode installed at a path containing spaces (for example `/Applications/Xcode 27.1 RC.app`), the build stops with `/Applications/Xcode: No such file or directory`. A symbolic link does not help, because `xcrun` resolves it back to the real path. Build with `DEVELOPER_DIR` set to an Xcode at a path without spaces, such as an APFS clone (`cp -cR`, which takes almost no extra disk space).
 
 ## License of these patches
 

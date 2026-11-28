@@ -190,6 +190,15 @@ for cast_core_patch in "${CAST_LIBVLC_PATCH_DIR:?Canonical patch directory is re
     if git -C "${VLCROOT}" apply --reverse --check "${cast_core_patch}" >/dev/null 2>&1; then
         continue
     fi
+    # VLCKit's own 0045 libebur128 patch makes the same fix in a clean tree.
+    case "${cast_core_patch##*/}" in
+        0002-contrib-libebur128-*)
+            if ! grep -qF 'cd $< && $(HOSTVARS_PIC) $(CMAKE)' "${VLCROOT}/contrib/src/libebur128/rules.mak"; then
+                echo "[build-mvk] ${cast_core_patch##*/}: upstream recipe already uses the shared CMake helpers"
+                continue
+            fi
+            ;;
+    esac
     git -C "${VLCROOT}" apply --check "${cast_core_patch}"
     git -C "${VLCROOT}" apply "${cast_core_patch}"
 done
@@ -282,6 +291,26 @@ new = '''    # CAST_CORE_CONFIGURE_REFRESH: THIS_SCRIPT_PATH was never defined.
 '''
 if text.count(old) != 1:
     sys.exit('ERROR: core configure condition missing or ambiguous')
+path.write_text(text.replace(old, new, 1))
+PY
+fi
+
+# Archive the arm64 simulator slice. Upstream only archives the simulator
+# framework when FARCH is "all" or an Intel simulator arch, so `-a aarch64`
+# compiled the simulator libraries and then left them out of the xcframework.
+if ! grep -q '# CAST_ARM64_SIMULATOR_ARCHIVE' "${BMVK}"; then
+  echo "[build-mvk] Archiving the arm64 simulator framework"
+  python3 - "${BMVK}" <<'PY'
+import sys, pathlib
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+old = '    if [ "$FARCH" = "all" ] || (is_simulator_arch $arch);then\n        platform="iphonesimulator"\n'
+new = '''    # CAST_ARM64_SIMULATOR_ARCHIVE: -f builds an arm64 simulator slice too.
+    if [ "$FARCH" = "all" ] || [ "$BUILD_SIMULATOR" = "yes" ] || (is_simulator_arch $arch);then
+        platform="iphonesimulator"
+'''
+if text.count(old) != 1:
+    sys.exit('ERROR: simulator archive condition missing or ambiguous')
 path.write_text(text.replace(old, new, 1))
 PY
 fi
@@ -393,6 +422,19 @@ for SLICE_BIN in "${SLICE_BINS[@]}"; do
     echo "[build-mvk] sed edits in buildMobileVLCKit.sh and retry." >&2
     exit 1
   fi
+done
+
+# patches/0004 removes the only libvlc fstatfs() call on iOS. Apple lists
+# fstatfs as a required-reason API and none of its reasons cover VLC's use,
+# so a slice that still imports it must not reach the app. Captured into a
+# variable for the same SIGPIPE reason as above.
+for SLICE_BIN in "${SLICE_BINS[@]}"; do
+  undefined_out=$(nm -u "${SLICE_BIN}" 2>/dev/null || true)
+  if [[ $'\n'"${undefined_out}"$'\n' == *$'\n_fstatfs\n'* ]]; then
+    echo "[build-mvk] ERROR: ${SLICE_BIN} still imports _fstatfs." >&2
+    exit 1
+  fi
+  echo "[build-mvk] OK: no _fstatfs import in ${SLICE_BIN}"
 done
 
 echo "[build-mvk] Copying xcframework to ${OUT_DIR}"

@@ -9,6 +9,8 @@ This repository exists to satisfy GNU LGPL-2.1 §4 + §6 ("provide the source / 
 - A human-readable description of every patch — `PATCHES.md`
 - The stream-output timestamp correction — `patches/0001-sout-convert-presentation-only-timestamps.patch`
 - The libebur128 CMake recipe correction — `patches/0002-contrib-libebur128-use-shared-cmake-build-directory.patch`
+- The AV1 frame-rate correction — `patches/0003-dav1d-preserve-source-frame-rate.patch`
+- The iOS file-access change that removes the `fstatfs` call — `patches/0004-access-file-skip-fstatfs-on-ios.patch`
 - The full text of the GNU Lesser General Public License version 2.1 — `LICENSE`
 
 ## What was changed
@@ -24,6 +26,7 @@ Requirements:
 - macOS 14+ on Apple Silicon
 - Xcode 15+ with the iOS 17 SDK or newer
 - ~30 GB free disk
+- An Xcode whose path has no spaces, selected with `DEVELOPER_DIR` if needed (see `PATCHES.md` §16)
 - 90–135 minutes for a clean first build (5–10 min incremental)
 
 ```bash
