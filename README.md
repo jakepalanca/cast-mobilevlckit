@@ -11,6 +11,9 @@ This repository exists to satisfy GNU LGPL-2.1 §4 + §6 ("provide the source / 
 - The libebur128 CMake recipe correction — `patches/0002-contrib-libebur128-use-shared-cmake-build-directory.patch`
 - The AV1 frame-rate correction — `patches/0003-dav1d-preserve-source-frame-rate.patch`
 - The iOS file-access change that removes the `fstatfs` call — `patches/0004-access-file-skip-fstatfs-on-ios.patch`
+- Adaptive streaming cache cleanup — `patches/0005-adaptive-release-cached-sources-before-downloaders.patch`
+- VideoToolbox encoder setup and probe frame cleanup — `patches/0006-contrib-ffmpeg-release-extradata-frame.patch`
+- Media player cookie ownership — `patches/0007-libvlc-release-player-cookie-jar.patch`
 - The full text of the GNU Lesser General Public License version 2.1 — `LICENSE`
 
 ## What was changed

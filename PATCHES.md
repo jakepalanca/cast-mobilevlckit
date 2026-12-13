@@ -92,6 +92,20 @@ Upstream's xcframework step archives the iOS simulator framework only when `FARC
 
 Several contrib and build-tool makefiles expand `$(MAKE)` and the `xcrun`-resolved compiler paths without quoting. With Xcode installed at a path containing spaces (for example `/Applications/Xcode 27.1 RC.app`), the build stops with `/Applications/Xcode: No such file or directory`. A symbolic link does not help, because `xcrun` resolves it back to the real path. Build with `DEVELOPER_DIR` set to an Xcode at a path without spaces, such as an APFS clone (`cp -cR`, which takes almost no extra disk space).
 
+## 17. Release cached initialization and index chunks
+
+`patches/0005-adaptive-release-cached-sources-before-downloaders.patch` releases the remaining cached HTTP sources when the adaptive connection manager shuts down. Each buffered source cancels through the manager and may release a connection. The download queues and connection pool must remain alive until all cached sources have been destroyed. Active chunk ownership, cache hits and eviction are unchanged.
+
+## 18. Release the VideoToolbox probe frame
+
+`patches/0006-contrib-ffmpeg-release-extradata-frame.patch` patches FFmpeg 4.4.5 during the VLC contrib build. The encoder uses a temporary pixel buffer to obtain codec headers. The shared cleanup path releases its reference on success and on every failure after allocation. A missing pool, frame, output sample or codec header fails setup so callers can recover. The patch is a prerequisite of the FFmpeg extraction target so that an existing contrib build picks up changes.
+
+To verify the installed slices, run `python3 cast-mobilevlckit/scripts/build-provenance.py vendor/MobileVLCKit` from the consuming app and check both framework UUIDs against their dSYMs. Exercise a fragmented MP4 live input through H.264 conversion, force a restart, then stop. Compare allocation stacks after Stop for the probe frame in `vtenc_configure_encoder` and the cached initialization chunk in `HTTPConnectionManager::makeSource`.
+
+## 19. Keep the player and media cookie jars separate
+
+`patches/0007-libvlc-release-player-cookie-jar.patch` keeps the player's default cookie jar in the private player structure. Each input uses its media's jar when provided and otherwise selects the player's default. The player destroys only its own jar after the input and worker threads finish. Media descriptors keep ownership of the jars supplied for authenticated playback.
+
 ## License of these patches
 
 LGPL-2.1-or-later, matching upstream VLCKit. None of the patches enable a GPL-only encoder or library. The modified C block includes a dated modification notice; the complete patch and build hook are retained here alongside the build-script edits.

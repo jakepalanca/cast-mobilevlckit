@@ -1,0 +1,78 @@
+From: Cast contributors <cast@local.invalid>
+Subject: [PATCH] libvlc: keep player and media cookie jar ownership separate
+
+diff --git a/lib/media_player.c b/lib/media_player.c
+index 31f3404..57f7501 100644
+--- a/lib/media_player.c
++++ b/lib/media_player.c
+@@ -803,15 +803,6 @@ libvlc_media_player_new( libvlc_instance_t *instance )
+     var_Create (mp, "audio-meter", VLC_VAR_STRING);
+     var_SetString (mp, "audio-meter", "ebur128");
+
+-    /* Initialize the shared HTTP cookie jar */
+-    vlc_value_t cookies;
+-    cookies.p_address = vlc_http_cookies_new();
+-    if ( likely(cookies.p_address) )
+-    {
+-        var_Create(mp, "http-cookies", VLC_VAR_ADDRESS);
+-        var_SetChecked(mp, "http-cookies", VLC_VAR_ADDRESS, cookies);
+-    }
+-
+     mp->p_md = NULL;
+     mp->state = libvlc_NothingSpecial;
+     mp->p_libvlc_instance = instance;
+@@ -823,6 +814,11 @@ libvlc_media_player_new( libvlc_instance_t *instance )
+         vlc_object_release(mp);
+         return NULL;
+     }
++    /* Cast, 2026-12-13: media can temporarily supply its own jar.
++     * Keep the player's default jar separate from the borrowed address. */
++    mp->p_default_cookie_jar = vlc_http_cookies_new();
++    var_SetAddress( mp, "http-cookies", mp->p_default_cookie_jar );
++
+     audio_output_t *aout = input_resource_GetAout(mp->input.p_resource);
+     if( aout != NULL )
+         input_resource_PutAout(mp->input.p_resource, aout);
+@@ -924,11 +920,9 @@ static void libvlc_media_player_destroy( libvlc_media_player_t *p_mi )
+     libvlc_media_release( p_mi->p_md );
+     vlc_mutex_destroy( &p_mi->object_lock );
+
+-    vlc_http_cookie_jar_t *cookies = var_GetAddress( p_mi, "http-cookies" );
+-    if ( cookies )
+-    {
+-        var_Destroy( p_mi, "http-cookies" );
+-    }
++    var_Destroy( p_mi, "http-cookies" );
++    if( p_mi->p_default_cookie_jar )
++        vlc_http_cookies_destroy( p_mi->p_default_cookie_jar );
+
+     libvlc_instance_t *instance = p_mi->p_libvlc_instance;
+     vlc_object_release( p_mi );
+@@ -1065,11 +1059,9 @@ create_input_thread( libvlc_media_player_t *p_mi )
+     for( size_t i = 0; i < ARRAY_SIZE( p_mi->selected_es ); ++i )
+         p_mi->selected_es[i] = ES_INIT;
+
+-    if( p_mi->p_md->p_cookie_jar )
+-    {
+-        vlc_value_t cookies = { .p_address = p_mi->p_md->p_cookie_jar };
+-        var_SetChecked( p_mi, "http-cookies", VLC_VAR_ADDRESS, cookies );
+-    }
++    /* A previous media descriptor may already have released its jar. */
++    var_SetAddress( p_mi, "http-cookies", p_mi->p_md->p_cookie_jar
++                    ? p_mi->p_md->p_cookie_jar : p_mi->p_default_cookie_jar );
+
+     media_attach_preparsed_event( p_mi->p_md );
+
+diff --git a/lib/media_player_internal.h b/lib/media_player_internal.h
+index 27894a9..a76f497 100644
+--- a/lib/media_player_internal.h
++++ b/lib/media_player_internal.h
+@@ -66,6 +66,8 @@ struct libvlc_media_player_t
+     libvlc_state_t state;
+     vlc_viewpoint_t viewpoint;
+     int selected_es[3];
++    /* Cast, 2026-12-13: owned until the player worker has joined. */
++    struct vlc_http_cookie_jar_t *p_default_cookie_jar;
+ };
+
+ /* Media player - audio, video */

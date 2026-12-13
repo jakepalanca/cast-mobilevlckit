@@ -1,0 +1,61 @@
+From: Cast contributors <cast@local.invalid>
+Subject: [PATCH] contrib: release VideoToolbox probe frame and fail closed on missing output
+
+diff --git a/contrib/src/ffmpeg/rules.mak b/contrib/src/ffmpeg/rules.mak
+index 6cd21dc..da4dc41 100644
+--- a/contrib/src/ffmpeg/rules.mak
++++ b/contrib/src/ffmpeg/rules.mak
+@@ -253,5 +253,6 @@
+-ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz .sum-ffmpeg
++ffmpeg: ffmpeg-$(FFMPEG_VERSION).tar.xz .sum-ffmpeg $(SRC)/ffmpeg/videotoolbox-release-extradata-frame.patch
+ 	$(UNPACK)
+ ifdef USE_FFMPEG
++	$(APPLY) $(SRC)/ffmpeg/videotoolbox-release-extradata-frame.patch
+ 	$(APPLY) $(SRC)/ffmpeg/armv7_fixup.patch
+ 	$(APPLY) $(SRC)/ffmpeg/dxva_vc1_crash.patch
+diff --git a/contrib/src/ffmpeg/videotoolbox-release-extradata-frame.patch b/contrib/src/ffmpeg/videotoolbox-release-extradata-frame.patch
+new file mode 100644
+index 0000000..9a59fe3
+--- /dev/null
++++ b/contrib/src/ffmpeg/videotoolbox-release-extradata-frame.patch
+@@ -0,0 +1,40 @@
++--- a/libavcodec/videotoolboxenc.c
+++++ b/libavcodec/videotoolboxenc.c
++@@ -2500,4 +2500,5 @@
++     pool = VTCompressionSessionGetPixelBufferPool(vtctx->session);
++     if(!pool){
+++        status = AVERROR_EXTERNAL;
++         av_log(avctx, AV_LOG_ERROR, "Error getting pixel buffer pool.\n");
++         goto pe_cleanup;
++@@ -2507,6 +2508,8 @@
++                                                 pool,
++                                                 &pix_buf);
++-
++-    if(status != kCVReturnSuccess){
+++
+++    if (!status && !pix_buf)
+++        status = AVERROR_EXTERNAL;
+++    if (status != kCVReturnSuccess) {
++         av_log(avctx, AV_LOG_ERROR, "Error creating frame from pool: %d\n", status);
++         goto pe_cleanup;
++@@ -2543,10 +2546,14 @@
++         goto pe_cleanup;
++     }
++-
++-    CFRelease(buf);
++-
++-
++-
++-pe_cleanup:
+++
+++    if (!buf || !avctx->extradata || avctx->extradata_size <= 0)
+++        status = AVERROR_EXTERNAL;
+++
+++pe_cleanup:
+++    /* Cast, 2026-12-13: release the probe frame on success and error. */
+++    if (buf)
+++        CFRelease(buf);
+++    if (pix_buf)
+++        CVPixelBufferRelease(pix_buf);
++     if(vtctx->session)
++         CFRelease(vtctx->session);

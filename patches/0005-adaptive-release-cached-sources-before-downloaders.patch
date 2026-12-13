@@ -1,0 +1,15 @@
+From: Cast contributors <cast@local.invalid>
+Subject: [PATCH] adaptive: release cached sources before downloader teardown
+
+diff --git a/modules/demux/adaptive/http/HTTPConnectionManager.cpp b/modules/demux/adaptive/http/HTTPConnectionManager.cpp
+index ac019cc..36acd10 100644
+--- a/modules/demux/adaptive/http/HTTPConnectionManager.cpp
++++ b/modules/demux/adaptive/http/HTTPConnectionManager.cpp
+@@ -86,4 +86,7 @@ HTTPConnectionManager::HTTPConnectionManager    (vlc_object_t *p_object_)
+ HTTPConnectionManager::~HTTPConnectionManager   ()
+ {
++    // Cast, 2026-12-13: cached init/index chunks cancel their downloads
++    // and release their connections in their destructors. Both must be alive.
++    vlc_delete_all(cache);
+     delete downloader;
+     delete downloaderhp;
